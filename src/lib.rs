@@ -1973,3 +1973,35 @@ fn assoc_binding_default(trait_ident: &TraitBoundIdent, ident: &syn::Ident) -> s
     let path = &trait_ident.1.0.path;
     parse_quote!(<#bounded_ty as #path>::#ident)
 }
+
+#[cfg(test)]
+mod static_field_tests {
+    use super::*;
+
+    #[test]
+    fn static_field_does_not_introduce_an_impl_lifetime() {
+        let input = syn::parse_quote! {
+            pub trait Encode<'a> {}
+            impl<'a> Encode<'a> for Node
+            where &'static Node: Repr<Carrier: Sized>, &'a Node: Repr<Carrier = Soft> {}
+            impl<'a> Encode<'a> for Node
+            where &'a Node: Repr<Carrier = Direct> {}
+        };
+        let (_, expansion) = generate_expansion(input).unwrap();
+        struct CheckImpl(bool);
+        impl<'ast> syn::visit::Visit<'ast> for CheckImpl {
+            fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+                if let Some((path, _)) = &item.trait_
+                    && path.segments.last().unwrap().ident == "Encode"
+                {
+                    self.0 = true;
+                    assert_eq!(item.generics.lifetimes().count(), 1);
+                }
+            }
+        }
+        let file: syn::File = syn::parse2(expansion).unwrap();
+        let mut check = CheckImpl(false);
+        syn::visit::Visit::visit_file(&mut check, &file);
+        assert!(check.0);
+    }
+}

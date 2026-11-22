@@ -535,7 +535,14 @@ impl<'a> Generalizations<'a> {
             .collect();
 
         Self {
-            lifetime_generalizations: IndexSet::new(),
+            // A bound that pairs a fixed lifetime with an impl lifetime
+            // cannot introduce that pair as a fresh dispatch parameter.
+            lifetime_generalizations: self
+                .lifetime_generalizations
+                .difference(&other.lifetime_generalizations)
+                .filter(|(src, dst)| *src == "static" || *dst == "static")
+                .copied()
+                .collect(),
             type_generalizations: type_substitutions,
             expr_generalizations: expr_substitutions,
 
